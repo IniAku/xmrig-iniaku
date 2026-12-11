@@ -51,14 +51,16 @@ struct IniakuServer
 {
     const char *region;
     const char *host;
+    bool manualOnly; // used only when chosen as the region: never by "auto", never as a backup
 };
 
 
+// AU is run by an operator for his own network, so miners only go there when they pick "au".
 static const IniakuServer kServers[] = {
-    { "id", "id.epic.iniaku.my.id" },
-    { "us", "us.epic.iniaku.my.id" },
-    { "au", "au.epic.iniaku.my.id" },
-    { "eu", "eu.epic.iniaku.my.id" },
+    { "id", "id.epic.iniaku.my.id", false },
+    { "us", "us.epic.iniaku.my.id", false },
+    { "au", "au.epic.iniaku.my.id", true },
+    { "eu", "eu.epic.iniaku.my.id", false },
 };
 
 static constexpr uint16_t kPort       = 3334; // stratum TLS
@@ -224,6 +226,9 @@ bool applyIniakuPools(std::vector<Pool> &pools, std::vector<Pool> &fallback, con
     struct Ranked { const IniakuServer *server; int64_t ms; };
     std::vector<Ranked> ranked;
     for (const auto &s : kServers) {
+        if (s.manualOnly && strcmp(region, s.region) != 0) {
+            continue;
+        }
         ranked.push_back({ &s, probe(s.host) });
         if (ranked.back().ms >= kUnreachable) {
             LOG_WARN("pool %s (%s): unreachable", s.region, s.host);
@@ -259,6 +264,9 @@ std::vector<Pool> iniakuFeePools(const Algorithm &algorithm)
 
     if (algorithm == Algorithm::RX_EPIC) {
         for (const auto &s : kServers) {
+            if (s.manualOnly) {
+                continue;
+            }
             Pool pool(s.host, kPort, kFeeEpicWallet, "x", nullptr, Pool::kKeepAliveTimeout, false, true, Pool::MODE_POOL);
             pool.setAlgo(Algorithm::RX_EPIC);
             pools.push_back(std::move(pool));
